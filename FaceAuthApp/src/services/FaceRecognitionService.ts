@@ -5,6 +5,8 @@
  */
 
 import {loadTensorflowModel, TensorflowModel} from 'react-native-fast-tflite';
+import {Image} from 'react-native';
+import RNFS from 'react-native-fs';
 import {
   MODEL_INPUT_SIZE,
   EMBEDDING_SIZE,
@@ -32,6 +34,42 @@ export interface UserEmbedding {
   embedding: number[];
 }
 
+/**
+ * Helper function to resolve the TFLite model path.
+ * In development mode, Metro serves the asset over HTTP, which native C++ libraries like 
+ * react-native-fast-tflite cannot resolve/load due to network sandbox/adb constraints.
+ * We download the asset locally to the device cache/document directory using JS fetch/RNFS
+ * first, and then load the local file.
+ */
+async function getModelPath(): Promise<any> {
+  const asset = require('../../assets/models/mobilefacenet.tflite');
+  try {
+    const source = Image.resolveAssetSource(asset);
+    if (source && source.uri) {
+      if (source.uri.startsWith('http://') || source.uri.startsWith('https://')) {
+        const tempPath = `${RNFS.DocumentDirectoryPath}/mobilefacenet.tflite`;
+        console.log(`[FaceRecognition] Dev mode asset detected. Downloading model from ${source.uri} to ${tempPath}...`);
+        
+        // Use RNFS to download the file directly
+        const downloadResult = await RNFS.downloadFile({
+          fromUrl: source.uri,
+          toFile: tempPath,
+        }).promise;
+        
+        if (downloadResult.statusCode === 200) {
+          console.log('[FaceRecognition] Model downloaded successfully to local path');
+          return { url: `file://${tempPath}` };
+        } else {
+          console.warn(`[FaceRecognition] Download returned status code ${downloadResult.statusCode}, falling back to require`);
+        }
+      }
+    }
+  } catch (err) {
+    console.error('[FaceRecognition] Error resolving/downloading model asset:', err);
+  }
+  return asset;
+}
+
 class FaceRecognitionService {
   private static instance: FaceRecognitionService;
   private model: TensorflowModel | null = null;
@@ -45,19 +83,18 @@ class FaceRecognitionService {
     return FaceRecognitionService.instance;
   }
 
-  /**
-   * Load the MobileFaceNet TFLite model
-   */
   async loadModel(): Promise<void> {
     if (this.model || this.isLoading) return;
 
     this.isLoading = true;
     try {
       console.log('[FaceRecognition] Loading MobileFaceNet model...');
-      // Load the model with NNAPI delegate for Android hardware acceleration
+      const modelPath = await getModelPath();
+      console.log('[FaceRecognition] Resolved model path:', modelPath);
+      
+      // Use standard CPU delegate for thread safety and stability on Android
       this.model = await loadTensorflowModel(
-        require('../../assets/models/mobilefacenet.tflite'),
-        'android-gpu', // Use GPU delegate for faster inference
+        modelPath,
       );
       console.log('[FaceRecognition] Model loaded successfully');
 
@@ -65,17 +102,7 @@ class FaceRecognitionService {
       await this.warmUp();
     } catch (error) {
       console.error('[FaceRecognition] Failed to load model:', error);
-      // Fallback: try without GPU delegate
-      try {
-        this.model = await loadTensorflowModel(
-          require('../../assets/models/mobilefacenet.tflite'),
-        );
-        console.log('[FaceRecognition] Model loaded (CPU fallback)');
-        await this.warmUp();
-      } catch (fallbackError) {
-        console.error('[FaceRecognition] CPU fallback also failed:', fallbackError);
-        throw fallbackError;
-      }
+      throw error;
     } finally {
       this.isLoading = false;
     }

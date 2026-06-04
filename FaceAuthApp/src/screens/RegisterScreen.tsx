@@ -69,7 +69,6 @@ const RegisterScreen: React.FC<RegisterScreenProps> = ({navigation}) => {
 
       // Take photo
       const photo = await cameraRef.current.takePhoto({
-        qualityPrioritization: 'speed',
         flash: 'off',
       });
 
@@ -516,6 +515,7 @@ const styles = StyleSheet.create({
     paddingBottom: 40,
     paddingTop: SPACING.md,
     backgroundColor: COLORS.overlay,
+    zIndex: 20,
   },
   progressDots: {
     flexDirection: 'row',

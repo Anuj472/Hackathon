@@ -47,7 +47,7 @@ const AuthenticateScreen: React.FC<AuthenticateScreenProps> = ({navigation}) => 
 
   const cameraRef = useRef<Camera>(null);
   const device = useCameraDevice('front');
-  const livenessTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const livenessTimerRef = useRef<any>(null);
 
   // Animations
   const successAnim = useRef(new Animated.Value(0)).current;
@@ -57,7 +57,7 @@ const AuthenticateScreen: React.FC<AuthenticateScreenProps> = ({navigation}) => 
     return () => {
       // Cleanup
       if (livenessTimerRef.current) {
-        clearInterval(livenessTimerRef.current);
+        clearTimeout(livenessTimerRef.current);
       }
       LivenessService.getInstance().reset();
     };
@@ -73,7 +73,6 @@ const AuthenticateScreen: React.FC<AuthenticateScreenProps> = ({navigation}) => 
     try {
       // 1. Take photo
       const photo = await cameraRef.current.takePhoto({
-        qualityPrioritization: 'speed',
         flash: 'off',
       });
 
@@ -157,16 +156,14 @@ const AuthenticateScreen: React.FC<AuthenticateScreenProps> = ({navigation}) => 
     challenge: ChallengeType,
   ) => {
     const liveness = LivenessService.getInstance();
+    let isActivePolling = true;
 
-    // Simulate continuous face detection by polling
-    // In production, this would use frame processor
-    livenessTimerRef.current = setInterval(async () => {
-      if (!cameraRef.current) return;
+    const poll = async () => {
+      if (!isActivePolling || !cameraRef.current) return;
 
       try {
         // Take a quick photo for liveness
         const photo = await cameraRef.current.takePhoto({
-          qualityPrioritization: 'speed',
           flash: 'off',
         });
 
@@ -174,46 +171,57 @@ const AuthenticateScreen: React.FC<AuthenticateScreenProps> = ({navigation}) => 
         const faceDetector = FaceDetectionService.getInstance();
         const faces = await faceDetector.detectFromImage(photo.path);
 
+        if (!isActivePolling) return; // check again if cleared during async action
+
         if (faces.length === 0) {
           setFaceDetected(false);
           setStatusText('Face lost - look at the camera');
-          return;
-        }
+        } else {
+          setFaceDetected(true);
+          const face = faces[0];
 
-        setFaceDetected(true);
-        const face = faces[0];
+          // Process liveness frame
+          const status = liveness.processFrame(face);
+          setLivenessStatus(status);
+          setInstruction(status.instruction);
 
-        // Process liveness frame
-        const status = liveness.processFrame(face);
-        setLivenessStatus(status);
-        setInstruction(status.instruction);
-
-        if (status.passed) {
-          // Liveness passed!
-          if (livenessTimerRef.current) {
-            clearInterval(livenessTimerRef.current);
+          if (status.passed) {
+            isActivePolling = false;
+            if (livenessTimerRef.current) {
+              clearTimeout(livenessTimerRef.current);
+            }
+            setStep('SUCCESS');
+            setStatusText('Authentication successful!');
+            animateSuccess();
+            Vibration.vibrate(200);
+            logAuthResult(userId, 'SUCCESS', challenge, true, similarity);
+            return;
           }
-          setStep('SUCCESS');
-          setStatusText('Authentication successful!');
-          animateSuccess();
-          Vibration.vibrate(200);
-          logAuthResult(userId, 'SUCCESS', challenge, true, similarity);
-        }
 
-        if (status.state === 'TIMEOUT') {
-          // Liveness timed out
-          if (livenessTimerRef.current) {
-            clearInterval(livenessTimerRef.current);
+          if (status.state === 'TIMEOUT') {
+            isActivePolling = false;
+            if (livenessTimerRef.current) {
+              clearTimeout(livenessTimerRef.current);
+            }
+            setStep('FAILED');
+            setFailReason('Liveness check timed out');
+            animateFailure();
+            logAuthResult(userId, 'SPOOFING_DETECTED', challenge, false, similarity);
+            return;
           }
-          setStep('FAILED');
-          setFailReason('Liveness check timed out');
-          animateFailure();
-          logAuthResult(userId, 'SPOOFING_DETECTED', challenge, false, similarity);
         }
       } catch (error) {
         console.log('[Auth] Liveness polling error:', error);
       }
-    }, 500); // Check every 500ms
+
+      // Schedule next poll only if still active
+      if (isActivePolling) {
+        livenessTimerRef.current = setTimeout(poll, 600) as any;
+      }
+    };
+
+    // Schedule first poll
+    livenessTimerRef.current = setTimeout(poll, 600) as any;
   };
 
   const logAuthResult = async (
@@ -427,6 +435,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     alignItems: 'center',
+    zIndex: 20,
   },
   authButton: {
     backgroundColor: COLORS.primary,
@@ -469,6 +478,7 @@ const styles = StyleSheet.create({
     bottom: 200,
     left: 0,
     right: 0,
+    zIndex: 20,
   },
   matchedUserBadge: {
     position: 'absolute',
@@ -476,6 +486,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     alignItems: 'center',
+    zIndex: 20,
   },
   matchedUserText: {
     backgroundColor: COLORS.successGlow,

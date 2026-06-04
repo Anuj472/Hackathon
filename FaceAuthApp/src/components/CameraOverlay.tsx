@@ -49,12 +49,12 @@ const CameraOverlay: React.FC<CameraOverlayProps> = ({
         Animated.timing(pulseAnim, {
           toValue: 1.05,
           duration: 1500,
-          useNativeDriver: true,
+          useNativeDriver: false,
         }),
         Animated.timing(pulseAnim, {
           toValue: 1,
           duration: 1500,
-          useNativeDriver: true,
+          useNativeDriver: false,
         }),
       ]),
     );
@@ -83,7 +83,7 @@ const CameraOverlay: React.FC<CameraOverlayProps> = ({
   });
 
   return (
-    <View style={styles.container}>
+    <View style={styles.container} pointerEvents="none">
       {/* Dark overlay with cutout */}
       <View style={styles.overlayTop} />
       <View style={styles.overlayMiddle}>
@@ -167,7 +167,7 @@ const CameraOverlay: React.FC<CameraOverlayProps> = ({
 
 const styles = StyleSheet.create({
   container: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     zIndex: 10,
   },
   overlayTop: {

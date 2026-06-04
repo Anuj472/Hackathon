@@ -5,10 +5,6 @@
  */
 
 import FaceDetection, {
-  FaceDetectorContourMode,
-  FaceDetectorLandmarkMode,
-  FaceDetectorClassificationMode,
-  FaceDetectorPerformanceMode,
   Face,
 } from '@react-native-ml-kit/face-detection';
 
@@ -65,13 +61,14 @@ class FaceDetectionService {
    */
   async detectFromImage(imagePath: string): Promise<DetectedFace[]> {
     try {
-      const result = await FaceDetection.detect(imagePath, {
-        performanceMode: FaceDetectorPerformanceMode.FAST,
-        landmarkMode: FaceDetectorLandmarkMode.ALL,
-        classificationMode: FaceDetectorClassificationMode.ALL,
-        contourMode: FaceDetectorContourMode.NONE, // Skip contours for speed
+      const formattedPath = imagePath.startsWith('file://') ? imagePath : `file://${imagePath}`;
+      const result = await FaceDetection.detect(formattedPath, {
+        performanceMode: 'fast',
+        landmarkMode: 'all',
+        classificationMode: 'all',
+        contourMode: 'none', // Skip contours for speed
         minFaceSize: 0.15,
-        isTrackingEnabled: true,
+        trackingEnabled: true,
       });
 
       return result.map(this.mapFace);
@@ -93,23 +90,23 @@ class FaceDetectionService {
         height: face.frame.height,
       },
       landmarks: {
-        leftEye: face.landmarks.leftEye
-          ? {x: face.landmarks.leftEye.x, y: face.landmarks.leftEye.y}
+        leftEye: face.landmarks?.leftEye
+          ? {x: face.landmarks.leftEye.position.x, y: face.landmarks.leftEye.position.y}
           : undefined,
-        rightEye: face.landmarks.rightEye
-          ? {x: face.landmarks.rightEye.x, y: face.landmarks.rightEye.y}
+        rightEye: face.landmarks?.rightEye
+          ? {x: face.landmarks.rightEye.position.x, y: face.landmarks.rightEye.position.y}
           : undefined,
-        nose: face.landmarks.noseBase
-          ? {x: face.landmarks.noseBase.x, y: face.landmarks.noseBase.y}
+        nose: face.landmarks?.noseBase
+          ? {x: face.landmarks.noseBase.position.x, y: face.landmarks.noseBase.position.y}
           : undefined,
-        leftMouth: face.landmarks.leftMouth
-          ? {x: face.landmarks.leftMouth.x, y: face.landmarks.leftMouth.y}
+        leftMouth: face.landmarks?.mouthLeft
+          ? {x: face.landmarks.mouthLeft.position.x, y: face.landmarks.mouthLeft.position.y}
           : undefined,
-        rightMouth: face.landmarks.rightMouth
-          ? {x: face.landmarks.rightMouth.x, y: face.landmarks.rightMouth.y}
+        rightMouth: face.landmarks?.mouthRight
+          ? {x: face.landmarks.mouthRight.position.x, y: face.landmarks.mouthRight.position.y}
           : undefined,
-        bottomMouth: face.landmarks.bottomMouth
-          ? {x: face.landmarks.bottomMouth.x, y: face.landmarks.bottomMouth.y}
+        bottomMouth: face.landmarks?.mouthBottom
+          ? {x: face.landmarks.mouthBottom.position.x, y: face.landmarks.mouthBottom.position.y}
           : undefined,
       },
       classifications: {
@@ -118,11 +115,11 @@ class FaceDetectionService {
         smilingProbability: face.smilingProbability ?? 0.0,
       },
       headPose: {
-        yaw: face.yaw ?? 0,
-        pitch: face.pitch ?? 0,
-        roll: face.roll ?? 0,
+        yaw: face.rotationY ?? 0,
+        pitch: face.rotationX ?? 0,
+        roll: face.rotationZ ?? 0,
       },
-      trackingId: face.trackingId,
+      trackingId: face.trackingID,
     };
   }
 

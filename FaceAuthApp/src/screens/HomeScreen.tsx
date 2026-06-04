@@ -97,8 +97,10 @@ const HomeScreen: React.FC<HomeScreenProps> = ({navigation}) => {
 
   useFocusEffect(
     useCallback(() => {
-      loadStats();
-    }, []),
+      if (isInitialized) {
+        loadStats();
+      }
+    }, [isInitialized]),
   );
 
   const loadStats = async () => {
